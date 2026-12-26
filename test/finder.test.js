@@ -48,6 +48,16 @@ test('unnamed starts borrow the nearest village name', () => {
   const s = F.pickStarts([{ lat: 45.01, lon: 9.01, name: 'Borgo', kind: 'village' }], want({ radiusKm: 2 }), null, 5);
   assert.ok(s.some(p => p.kind === 'spot' && p.name === 'Near Borgo'));
 });
+test('a loop can begin at its closest point to home', () => {
+  const r = F.analyse(square(45, 9, 10, 40, 3)), home = F.move(...F.move(45, 9, 0, 2500), 90, 1234), out = F.move(...home, 0, 700);
+  const near = F.startNear(r.coords, ...out), len = c => c.slice(1).reduce((s, p, i) => s + F.dist(c[i][1], c[i][0], p[1], p[0]), 0);
+  assert.ok(F.dist(near[0][1], near[0][0], ...home) < 5, 'begins at the closest point, even between two map points');
+  assert.deepEqual(near[0], near[near.length - 1]); assert.ok(Math.abs(len(near) - len(r.coords)) < 2, 'same length');
+  assert.ok(Math.abs(F.climbs(F.profile(near).pts, 3).gain - r.gain) < 12, 'same climb');
+  for (const c of r.coords.slice(1)) assert.ok(near.some(p => F.dist(p[1], p[0], c[1], c[0]) < 1), 'no point lost');
+  assert.deepEqual(F.startNear(near, near[0][1], near[0][0]).length, near.length);
+  const open = r.coords.slice(0, 40); assert.equal(F.startNear(open, 45, 9), open);
+});
 const deps = route => ({ places: async () => [], elev: async () => null, route });
 test('search corrects loops that come back too long, and stays in budget', async () => {
   let calls = 0;

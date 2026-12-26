@@ -22,6 +22,12 @@ On a phone, use the GitHub Pages address of this repository: phones only preview
 
 Flat is up to 8 m of climb per km, rolling 8 to 20, hilly 20 to 45. Change these in `CLIMB` in `src/finder.js`.
 
+## Start point and Garmin
+
+Each loop begins at its closest point to home; **Suggested start** switches to the place the search used. The map, height chart, GPX and directions follow the choice.
+
+**Send to Garmin** opens the phone's share sheet with the GPX, to import as a course in Garmin Connect. Garmin's Courses API, which could send it without that step, is only open to approved companies.
+
 ## Limits
 
 - Distance from home is a straight line, to the start point only.

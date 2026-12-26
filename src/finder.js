@@ -163,7 +163,7 @@ function pickStarts(places, want, elev, count) {
   // Evenly spread unnamed spots fill in where the map has few named places.
   for (let i = 0; i < count * 2; i++) {
     const far = limit * Math.sqrt((i + 0.7) / (count * 2)), [lat, lon] = move(hLat, hLon, i * 137.508, far);
-    pool.push({ id: 's' + i, kind: 'spot', lat, lon, away: far, name: `${(far / 1000).toFixed(1)} km ${compass(hLat, hLon, lat, lon)} of home` });
+    pool.push({ id: 's' + i, kind: 'spot', lat, lon, away: far, name: `${compass(hLat, hLon, lat, lon)} of home` });
   }
   for (const s of pool) if (s.kind === 'spot') {
     const near = places.map(p => [dist(s.lat, s.lon, p.lat, p.lon), p]).filter(([d, p]) => d < (p.kind === 'village' ? 2000 : 500)).sort((a, b) => a[0] - b[0])[0];
@@ -270,6 +270,23 @@ async function search(want, deps, onUpdate = () => {}) {
   return { routes: out, starts, tried: routes.length, used: done, failure };
 }
 
+/* ---------- choosing where on the loop to begin ---------- */
+// The same loop, begun and ended at its closest point to (lat, lon).
+function startNear(coords, lat, lon) {
+  const n = coords.length, a0 = coords[0], z0 = coords[n - 1], kx = Math.cos(lat * rad);
+  if (n < 4 || dist(a0[1], a0[0], z0[1], z0[0]) > 50) return coords;  // not a closed loop
+  let best = null;
+  for (let i = 0; i < n - 1; i++) {
+    const [aLon, aLat, aZ] = coords[i], [bLon, bLat, bZ] = coords[i + 1];
+    const ax = (aLon - lon) * kx, ay = aLat - lat, dx = (bLon - aLon) * kx, dy = bLat - aLat;
+    const t = clamp(-(ax * dx + ay * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (!best || d < best.d) best = { d, i, p: [+(aLon + (bLon - aLon) * t).toFixed(6), +(aLat + (bLat - aLat) * t).toFixed(6), ...(aZ == null ? [] : [+(aZ + ((bZ ?? aZ) - aZ) * t).toFixed(1)])] };
+  }
+  const same = (p, q) => dist(p[1], p[0], q[1], q[0]) < 0.5, { i, p } = best;
+  const ring = [p, ...coords.slice(i + 1, n - 1), ...coords.slice(0, i + 1), p];
+  return ring.filter((c, k) => k === 0 || k === ring.length - 1 || (!same(c, ring[k - 1]) && !(k === ring.length - 2 && same(c, p))));
+}
+
 /* ---------- export ---------- */
 const xml = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 function gpx(r, name) {
@@ -277,6 +294,6 @@ function gpx(r, name) {
     r.coords.map(([lon, lat, z]) => `<trkpt lat="${lat}" lon="${lon}">${z == null ? '' : `<ele>${z}</ele>`}</trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
 }
 
-const api = { dist, move, compass, profile, climbs, analyse, score, similar, shortlist, groundFit, pickStarts, limiter, request, search, gpx, Stop };
+const api = { dist, move, compass, profile, climbs, analyse, score, similar, shortlist, groundFit, pickStarts, limiter, request, search, startNear, gpx, Stop };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Finder = api;
 })(typeof self !== 'undefined' ? self : this);

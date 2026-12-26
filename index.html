@@ -730,6 +730,7 @@ h2{margin:0;font-size:26px;line-height:1.1}#sort{width:auto}#sortRow{align-items
 .more{padding:0 20px 18px;display:grid;gap:12px}
 .more svg{width:100%;height:110px;display:block;touch-action:pan-y}.more text{font-size:13px;fill:var(--soft)}
 .facts{margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 12px}.facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:600;text-align:right}
+.seg small{font-weight:400}.help{margin:0}.help ol{margin:4px 0 0;padding-left:22px;display:grid;gap:6px}#list .help li{border:0}
 .acts{display:flex;flex-wrap:wrap;gap:8px}.acts>*{flex:1 1 140px;display:grid;place-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:600;text-decoration:none;text-align:center}
 .acts>:first-child{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .fine{font-size:14px;color:var(--soft);margin:0}
@@ -784,7 +785,7 @@ dialog label{display:block;margin:12px 0 6px}dialog a,.leaflet-container a.x{col
     <div id="summary"><p id="asked"></p><button id="edit" type="button">Change</button></div>
     <div id="progress" hidden><div class="bar"><i></i></div><p id="stage"></p><button id="stop" class="link" type="button">Stop</button></div>
     <p id="note" hidden></p>
-    <div id="sortRow" class="split" hidden><h2 id="count"></h2><select id="sort" aria-label="Sort loops"><option value="best">Best match</option><option value="near">Closest start</option><option value="climb">Least climb</option><option value="km">Nearest to distance</option></select></div>
+    <div id="sortRow" class="split" hidden><h2 id="count"></h2><select id="sort" aria-label="Sort loops"><option value="best">Best match</option><option value="near">Closest to home</option><option value="climb">Least climb</option><option value="km">Nearest to distance</option></select></div>
     <ol id="list"></ol>
     <p class="fine" id="fine" hidden>Climb and surface are estimates from open map data. Check a new loop before relying on it: some paths may be closed, private or overgrown.</p>
   </section>
@@ -975,7 +976,7 @@ function pickStarts(places, want, elev, count) {
   // Evenly spread unnamed spots fill in where the map has few named places.
   for (let i = 0; i < count * 2; i++) {
     const far = limit * Math.sqrt((i + 0.7) / (count * 2)), [lat, lon] = move(hLat, hLon, i * 137.508, far);
-    pool.push({ id: 's' + i, kind: 'spot', lat, lon, away: far, name: `${(far / 1000).toFixed(1)} km ${compass(hLat, hLon, lat, lon)} of home` });
+    pool.push({ id: 's' + i, kind: 'spot', lat, lon, away: far, name: `${compass(hLat, hLon, lat, lon)} of home` });
   }
   for (const s of pool) if (s.kind === 'spot') {
     const near = places.map(p => [dist(s.lat, s.lon, p.lat, p.lon), p]).filter(([d, p]) => d < (p.kind === 'village' ? 2000 : 500)).sort((a, b) => a[0] - b[0])[0];
@@ -1082,6 +1083,23 @@ async function search(want, deps, onUpdate = () => {}) {
   return { routes: out, starts, tried: routes.length, used: done, failure };
 }
 
+/* ---------- choosing where on the loop to begin ---------- */
+// The same loop, begun and ended at its closest point to (lat, lon).
+function startNear(coords, lat, lon) {
+  const n = coords.length, a0 = coords[0], z0 = coords[n - 1], kx = Math.cos(lat * rad);
+  if (n < 4 || dist(a0[1], a0[0], z0[1], z0[0]) > 50) return coords;  // not a closed loop
+  let best = null;
+  for (let i = 0; i < n - 1; i++) {
+    const [aLon, aLat, aZ] = coords[i], [bLon, bLat, bZ] = coords[i + 1];
+    const ax = (aLon - lon) * kx, ay = aLat - lat, dx = (bLon - aLon) * kx, dy = bLat - aLat;
+    const t = clamp(-(ax * dx + ay * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (!best || d < best.d) best = { d, i, p: [+(aLon + (bLon - aLon) * t).toFixed(6), +(aLat + (bLat - aLat) * t).toFixed(6), ...(aZ == null ? [] : [+(aZ + ((bZ ?? aZ) - aZ) * t).toFixed(1)])] };
+  }
+  const same = (p, q) => dist(p[1], p[0], q[1], q[0]) < 0.5, { i, p } = best;
+  const ring = [p, ...coords.slice(i + 1, n - 1), ...coords.slice(0, i + 1), p];
+  return ring.filter((c, k) => k === 0 || k === ring.length - 1 || (!same(c, ring[k - 1]) && !(k === ring.length - 2 && same(c, p))));
+}
+
 /* ---------- export ---------- */
 const xml = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 function gpx(r, name) {
@@ -1089,7 +1107,7 @@ function gpx(r, name) {
     r.coords.map(([lon, lat, z]) => `<trkpt lat="${lat}" lon="${lon}">${z == null ? '' : `<ele>${z}</ele>`}</trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
 }
 
-const api = { dist, move, compass, profile, climbs, analyse, score, similar, shortlist, groundFit, pickStarts, limiter, request, search, gpx, Stop };
+const api = { dist, move, compass, profile, climbs, analyse, score, similar, shortlist, groundFit, pickStarts, limiter, request, search, startNear, gpx, Stop };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Finder = api;
 })(typeof self !== 'undefined' ? self : this);
 
@@ -1250,11 +1268,21 @@ function routeWith(signal, onWait) {
 }
 
 /* ---------- results ---------- */
-const place = r => r.start.id === 'home' ? 'From home' : r.start.kind === 'spot' ? r.start.name[0].toUpperCase() + r.start.name.slice(1) : r.start.name;
-const away = r => r.start.id === 'home' || / of home$/.test(r.start.name) ? '' : `${(r.start.away / 1000).toFixed(1)} km from home`;
+const place = r => { if (r.start.id === 'home') return 'From home'; const n = r.start.name.replace(/^[\d.]+ km (?=.* of home$)/, ''); return n[0].toUpperCase() + n.slice(1); };
+// Every loop can begin at its closest point to home or at the start the search used. Map, chart, GPX and directions all follow this choice.
+let startAt = store.get('startAt', 'near'); const begun = new WeakMap();
+function from(r, which = startAt) {
+  if (!begun.has(r)) {
+    const far = c => F.dist(want.home[0], want.home[1], c[0][1], c[0][0]), near = F.startNear(r.coords, ...want.home);
+    begun.set(r, { near: { coords: near, away: far(near) }, set: { coords: r.coords, away: far(r.coords) } });
+  }
+  return begun.get(r)[which];
+}
+const kmText = m => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+const away = r => { const m = from(r).away; return m < 100 ? 'Starts at your home' : `Starts ${kmText(m)} from home`; };
 const mixText = r => { const a = Math.round(r.paved * 100), b = r.paved + r.unpaved > 0.99 ? 100 - a : Math.round(r.unpaved * 100); return `${a}% paved, ${b}% gravel or trail`; };
 const pct = x => Math.round(x * 100) + '%';
-const SORT = { best: (a, b) => b.score.total - a.score.total, near: (a, b) => a.start.away - b.start.away || b.score.total - a.score.total, climb: (a, b) => a.gain - b.gain, km: (a, b) => Math.abs(a.km - want.km) - Math.abs(b.km - want.km) };
+const SORT = { best: (a, b) => b.score.total - a.score.total, near: (a, b) => from(a).away - from(b).away || b.score.total - a.score.total, climb: (a, b) => a.gain - b.gain, km: (a, b) => Math.abs(a.km - want.km) - Math.abs(b.km - want.km) };
 let want = null;
 
 function draw(fit) {
@@ -1262,7 +1290,7 @@ function draw(fit) {
   const box = [];
   const order = routes.map((r, i) => [r, i]).sort((a, b) => (a[0].id === shown) - (b[0].id === shown));  // the chosen loop is drawn last, on top
   order.forEach(([r, i]) => {
-    const pts = r.coords.map(c => [c[1], c[0]]), on = r.id === shown; box.push(...pts);
+    const pts = from(r).coords.map(c => [c[1], c[0]]), on = r.id === shown; box.push(...pts);
     const far = pts.reduce((m, p) => { const d = F.dist(...pts[0], ...p); return d > m[0] ? [d, p] : m; }, [0, pts[0]])[1], g = on ? over : lines;
     if (on) { L.polyline(pts, { color: '#fff', weight: 9, opacity: 1, interactive: false }).addTo(g); }
     L.polyline(pts, on ? { color: '#b63d28', weight: 5, opacity: 1 } : { color: '#241613', weight: 3, opacity: shown ? 0.35 : 0.6 }).on('click', () => select(r.id, true)).addTo(g);
@@ -1273,7 +1301,7 @@ function draw(fit) {
   if (fit && box.length) map.fitBounds(sel ? sel.coords.map(c => [c[1], c[0]]) : box, { padding: [36, 36] });
 }
 function chart(r) {
-  const { pts, length } = F.profile(r.coords), zs = pts.map(p => p.z), lo = Math.min(...zs), hi = Math.max(...zs), span = Math.max(40, hi - lo);
+  const { pts, length } = F.profile(from(r).coords), zs = pts.map(p => p.z), lo = Math.min(...zs), hi = Math.max(...zs), span = Math.max(40, hi - lo);
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); let W = 0;
   svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Height along the loop, from ${Math.round(lo)} to ${Math.round(hi)} metres`);
   const H = 110, x = d => 34 + d / length * (W - 38), y = z => 86 - (z - lo) / span * 74;
@@ -1289,9 +1317,23 @@ function chart(r) {
   svg.addEventListener('pointerleave', () => { dot.remove(); svg.querySelector('line')?.setAttribute('visibility', 'hidden'); });
   return svg;
 }
+function gpxFile(r) {
+  const name = `${r.km.toFixed(1)} km loop, ${place(r).replace(/^From home$/, 'from home')}`;
+  return new File([F.gpx({ ...r, coords: from(r).coords }, name)], name.replace(/[^\p{L}\p{N}.]+/gu, '-') + '.gpx', { type: 'application/gpx+xml' });
+}
+// Garmin only lets approved companies push courses to an account, so the file goes through the phone's share sheet.
+const canShare = (() => { try { return !!navigator.canShare?.({ files: [new File(['<gpx/>'], 'a.gpx', { type: 'application/gpx+xml' })] }); } catch { return false; } })();
+const GARMIN = canShare
+  ? ['Tap Send to Garmin and choose Connect. If it is not in the row of apps, look under More.', 'Pick Running as the course type and save.', 'In Garmin Connect, open the course, tap Send to Device and choose your watch.', 'On the watch, open a run and look for Courses or Navigation.']
+  : ['Save the file with Send to Garmin.', 'On connect.garmin.com, open Training & Planning, then Courses, then Import, and choose the file.', 'Save it, then use Send to Device and choose your watch.', 'On the watch, open a run and look for Courses or Navigation.'];
+async function toGarmin(r, help) {
+  help.open = true;
+  if (!canShare) return save(r);
+  try { await navigator.share({ files: [gpxFile(r)] }); } catch (e) { if (e.name !== 'AbortError') save(r); }
+}
 function save(r) {
-  const name = `${r.km.toFixed(1)} km loop, ${place(r).replace(/^From home$/, 'from home')}`, url = URL.createObjectURL(new Blob([F.gpx(r, name)], { type: 'application/gpx+xml' }));
-  const a = el('a', { href: url, download: name.replace(/[^\p{L}\p{N}.]+/gu, '-') + '.gpx' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const file = gpxFile(r), url = URL.createObjectURL(file);
+  const a = el('a', { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 function card(r, i) {
   const open = r.id === shown, small = away(r), b = el('button', { type: 'button', className: 'card' }); b.setAttribute('aria-expanded', open); b.dataset.id = r.id;
@@ -1305,8 +1347,15 @@ function card(r, i) {
   fact('Climb per km', `${Math.round(r.perKm)} m`); fact('Biggest single climb', `${Math.round(r.biggest)} m`);
   if (r.busy > 0.02) fact('On larger roads', pct(r.busy)); if (r.repeat > 0.03) fact('Run twice', pct(r.repeat)); if (r.steps > 5) fact('Steps', `${Math.round(r.steps)} m`);
   if (r.guessed > 0.1) fact('Surface guessed from path type', pct(r.guessed));
-  const [lon, lat] = r.coords[0], gpx = el('button', { type: 'button' }, 'Save GPX'); gpx.addEventListener('click', () => save(r));
-  li.append(el('div', { className: 'more' }, chart(r), dl, el('div', { className: 'acts' }, gpx, el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`, target: '_blank', rel: 'noopener' }, 'Directions to start'))));
+  const [lon, lat] = from(r).coords[0], button = (t, f) => { const x = el('button', { type: 'button' }, t); x.addEventListener('click', f); return x; };
+  const pickStart = el('fieldset', { className: 'startAt' }, el('legend', {}, 'Start at'), el('div', { className: 'seg' }, ...[['near', 'Closest to home'], ['set', 'Suggested start']].map(([v, t]) => {
+    const i = el('input', { type: 'radio', name: 'startAt', id: 'startAt-' + v, value: v, checked: startAt === v });
+    i.addEventListener('change', () => { startAt = v; store.set('startAt', v); setRoutes(routes); draw(true); $('startAt-' + v)?.focus({ preventScroll: true }); });
+    return el('label', {}, i, el('span', {}, t), el('small', {}, kmText(from(r, v).away)));
+  })));
+  pickStart.hidden = from(r, 'set').away - from(r, 'near').away < 150;
+  const help = el('details', { className: 'help' }, el('summary', {}, 'Getting it onto your Garmin watch'), el('ol', {}, ...GARMIN.map(t => el('li', {}, t))));
+  li.append(el('div', { className: 'more' }, chart(r), pickStart, dl, el('div', { className: 'acts' }, button('Send to Garmin', () => toGarmin(r, help)), button('Save GPX', () => save(r)), el('a', { href: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`, target: '_blank', rel: 'noopener' }, 'Directions to start')), help));
   return li;
 }
 function list() {
