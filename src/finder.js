@@ -288,12 +288,24 @@ function startNear(coords, lat, lon) {
 }
 
 /* ---------- export ---------- */
+// Whole percentages of road and off-road that add up to 100 when all of the loop is known.
+function mix(r) {
+  const road = Math.round(r.paved * 100);
+  return { road, off: r.paved + r.unpaved > 0.99 ? 100 - road : Math.round(r.unpaved * 100) };
+}
+// Numbers first: watches cut long names short.
+function names(r, where) {
+  const { road, off } = mix(r), km = r.km.toFixed(1), up = Math.round(r.gain);
+  const place = where.length > 36 ? where.slice(0, 37).replace(/\s+\S*$/, '').replace(/(\s+(\S{1,2}|del|della|delle|dei|degli|dell'|the|and|der|des|von))+$/i, '') : where;
+  const slug = place.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  return { title: `${km}km +${up}m ${road}% road ${off}% off-road${place ? ', ' + place : ''}`, file: `${km}km-${up}m-climb-${road}-road-${off}-offroad${slug ? '-' + slug : ''}.gpx` };
+}
 const xml = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 function gpx(r, name) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Loop Finder" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${xml(name)}</name><copyright author="OpenStreetMap contributors"/></metadata>\n<trk><name>${xml(name)}</name><type>running</type><trkseg>\n${
     r.coords.map(([lon, lat, z]) => `<trkpt lat="${lat}" lon="${lon}">${z == null ? '' : `<ele>${z}</ele>`}</trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
 }
 
-const api = { dist, move, compass, profile, climbs, analyse, score, similar, shortlist, groundFit, pickStarts, limiter, request, search, startNear, gpx, Stop };
+const api = { dist, move, compass, profile, climbs, analyse, score, similar, shortlist, groundFit, pickStarts, limiter, request, search, startNear, mix, names, gpx, Stop };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Finder = api;
 })(typeof self !== 'undefined' ? self : this);

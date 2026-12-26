@@ -58,6 +58,13 @@ test('a loop can begin at its closest point to home', () => {
   assert.deepEqual(F.startNear(near, near[0][1], near[0][0]).length, near.length);
   const open = r.coords.slice(0, 40); assert.equal(F.startNear(open, 45, 9), open);
 });
+test('names give distance, climb and road share first', () => {
+  const r = { km: 6.52, gain: 84.6, paved: 0.374, unpaved: 0.626 }, n = F.names(r, 'Riserva naturale Macchia Foresta del Fiume Irminio');
+  assert.equal(n.title, '6.5km +85m 37% road 63% off-road, Riserva naturale Macchia Foresta');
+  assert.equal(n.file, '6.5km-85m-climb-37-road-63-offroad-Riserva-naturale-Macchia-Foresta.gpx');
+  assert.equal(F.names(r, 'Città & "Parco"').file, '6.5km-85m-climb-37-road-63-offroad-Città-Parco.gpx');
+  for (let p = 0; p <= 1; p += 0.005) { const m = F.mix({ paved: p, unpaved: 1 - p }); assert.equal(m.road + m.off, 100); }
+});
 const deps = route => ({ places: async () => [], elev: async () => null, route });
 test('search corrects loops that come back too long, and stays in budget', async () => {
   let calls = 0;

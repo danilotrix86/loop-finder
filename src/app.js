@@ -165,7 +165,7 @@ function from(r, which = startAt) {
 }
 const kmText = m => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
 const away = r => { const m = from(r).away; return m < 100 ? 'Starts at your home' : `Starts ${kmText(m)} from home`; };
-const mixText = r => { const a = Math.round(r.paved * 100), b = r.paved + r.unpaved > 0.99 ? 100 - a : Math.round(r.unpaved * 100); return `${a}% paved, ${b}% gravel or trail`; };
+const mixText = r => { const { road, off } = F.mix(r); return `${road}% paved, ${off}% gravel or trail`; };
 const pct = x => Math.round(x * 100) + '%';
 const SORT = { best: (a, b) => b.score.total - a.score.total, near: (a, b) => from(a).away - from(b).away || b.score.total - a.score.total, climb: (a, b) => a.gain - b.gain, km: (a, b) => Math.abs(a.km - want.km) - Math.abs(b.km - want.km) };
 let want = null;
@@ -203,8 +203,8 @@ function chart(r) {
   return svg;
 }
 function gpxFile(r) {
-  const name = `${r.km.toFixed(1)} km loop, ${place(r).replace(/^From home$/, 'from home')}`;
-  return new File([F.gpx({ ...r, coords: from(r).coords }, name)], name.replace(/[^\p{L}\p{N}.]+/gu, '-') + '.gpx', { type: 'application/gpx+xml' });
+  const { title, file } = F.names(r, place(r));
+  return new File([F.gpx({ ...r, coords: from(r).coords }, title)], file, { type: 'application/gpx+xml' });
 }
 // Garmin only lets approved companies push courses to an account, so the file goes through the phone's share sheet.
 const canShare = (() => { try { return !!navigator.canShare?.({ files: [new File(['<gpx/>'], 'a.gpx', { type: 'application/gpx+xml' })] }); } catch { return false; } })();
