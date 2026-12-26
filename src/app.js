@@ -19,7 +19,7 @@ const LABEL = { any: 'any terrain', flat: 'flat', rolling: 'rolling', hilly: 'hi
 for (const [name, opts] of Object.entries(SEG)) $(name).innerHTML = opts.map(([v, t, extra]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}">${name === 'terrain' ? extra : ''}<span>${t}</span>${name === 'depth' ? extra : ''}</label>`).join('');
 const pick = name => document.querySelector(`input[name=${name}]:checked`)?.value;
 const setPick = (name, v) => { const e = $(`${name}-${v}`) || $(`${name}-${SEG[name][0][0]}`); e.checked = true; };
-$('presets').innerHTML = [5, 10, 15, 21, 30].map(k => `<button type="button" data-km="${k}">${k}</button>`).join('');
+$('presets').innerHTML = Array.from({ length: 40 }, (_, i) => i + 3).map(k => `<button type="button" data-km="${k}" aria-label="${k} km">${k}</button>`).join('');
 
 let home = null, homeName = '', routes = [], shown = null, busy = null, example = false;
 
@@ -29,8 +29,13 @@ function fillForm(w) {
   $('radius').value = Math.max(0, RADII.indexOf(w.radiusKm)); $('steps').checked = w.avoidSteps; outputs();
 }
 const radiusText = r => r ? `${r} km of home` : 'my door';
-function outputs() {
+function outputs(smooth) {
   $('kmOut').textContent = `${$('km').value} km`;
+  const row = $('presets');
+  for (const b of row.children) {
+    const on = b.dataset.km === $('km').value; b.setAttribute('aria-pressed', on);
+    if (on) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: smooth === true && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+  }
   const r = RADII[$('radius').value]; $('radiusOut').textContent = r ? `${r} km` : 'My door'; $('radius').setAttribute('aria-valuetext', radiusText(r)); drawHome();
 }
 
@@ -204,7 +209,7 @@ function gpxFile(r) {
 // Garmin only lets approved companies push courses to an account, so the file goes through the phone's share sheet.
 const canShare = (() => { try { return !!navigator.canShare?.({ files: [new File(['<gpx/>'], 'a.gpx', { type: 'application/gpx+xml' })] }); } catch { return false; } })();
 const GARMIN = canShare
-  ? ['Tap Send to Garmin and choose Connect. If it is not in the row of apps, look under More.', 'Pick Running as the course type and save.', 'In Garmin Connect, open the course, tap Send to Device and choose your watch.', 'On the watch, open a run and look for Courses or Navigation.']
+  ? ['Tap Send to Garmin, then Save to Files.', 'In the Files app, press and hold the file, tap Share and choose Connect.', 'Pick Running as the course type and save.', 'In Garmin Connect, open the course, tap Send to Device and choose your watch.', 'If Connect is not offered, sign in at connect.garmin.com with Request Desktop Site on, and import the file under Training, Courses, Import.']
   : ['Save the file with Send to Garmin.', 'On connect.garmin.com, open Training & Planning, then Courses, then Import, and choose the file.', 'Save it, then use Send to Device and choose your watch.', 'On the watch, open a run and look for Courses or Navigation.'];
 async function toGarmin(r, help) {
   help.open = true;
@@ -257,7 +262,7 @@ function advice() {
   return { terrain: `Nothing found here is truly ${LABEL[want.terrain]}. These come closest; a wider start area may do better.`, surface: want.surface === 'trail' ? 'Gravel and trail are scarce here. These have the most; a wider start area may do better.' : 'Few fully paved loops turned up. These have the most road.', length: 'No loop matched the distance closely. A thorough search tries more.' }[weak];
 }
 const describe = w => `${w.km} km, ${LABEL[w.terrain]}, ${SURF[w.surface]}, starting ${w.radiusKm ? 'within ' : 'at '}${radiusText(w.radiusKm)}`;
-const mode = results => { $('form').hidden = results; $('out').hidden = !results; };
+const mode = results => { $('form').hidden = results; $('out').hidden = !results; if (!results) outputs(); };
 
 async function go() {
   if (blocked) { $('hits').hidden = false; $('hits').replaceChildren(el('p', {}, PREVIEW)); $('place').scrollIntoView({ block: 'center' }); return; }
@@ -312,8 +317,8 @@ $('locate').addEventListener('click', () => {
   if (!navigator.geolocation) return fail(); b.textContent = 'Finding you';
   navigator.geolocation.getCurrentPosition(p => { b.textContent = was; setHome([p.coords.latitude, p.coords.longitude], 'My location', true); }, fail, { timeout: 15000, maximumAge: 300000 });
 });
-for (const id of ['km', 'radius']) $(id).addEventListener('input', outputs);
-$('presets').addEventListener('click', e => { const k = e.target.dataset.km; if (k) { $('km').value = k; outputs(); } });
+for (const id of ['km', 'radius']) $(id).addEventListener('input', () => outputs());
+$('presets').addEventListener('click', e => { const k = e.target.dataset.km; if (k) { $('km').value = k; outputs(true); store.set('form', readForm()); } });
 $('form').addEventListener('submit', e => { e.preventDefault(); go(); });
 $('form').addEventListener('change', () => store.set('form', readForm()));
 $('edit').addEventListener('click', () => { mode(false); if (example) { example = false; routes = []; shown = null; draw(); $('place').focus(); } });

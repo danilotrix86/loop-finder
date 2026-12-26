@@ -26,7 +26,7 @@ output{font-size:26px;line-height:1}
 input[type=search],input[type=password],input[type=url],select{width:100%;min-height:44px;padding:0 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
 .field>label{display:block;margin-bottom:8px}
 input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--track)}
-.chips{flex-wrap:wrap}.chips button{flex:1;padding:0 6px}
+.chips{position:relative;display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:4px 20px 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button{flex:none;width:52px;padding:0}.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1.5px solid var(--line);border-radius:8px;overflow:hidden}
 .seg label{position:relative;display:grid;place-items:center;align-content:center;gap:2px;min-height:44px;padding:6px 4px;cursor:pointer;text-align:center;font-weight:500;line-height:1.15}
 .seg label+label{border-left:1.5px solid var(--line)}
@@ -73,6 +73,6 @@ dialog label{display:block;margin:12px 0 6px}dialog a,.leaflet-container a.x{col
   html,body{height:auto}body{display:block}
   #map{position:sticky;top:0;height:42vh;height:42svh;z-index:2}
   body{display:flex;flex-direction:column}#map{order:-1}#side{height:auto;overflow:visible}
-  header{padding:18px 16px}h1{font-size:34px}#form,#out{padding:18px 16px}#list{margin:0 -16px}.card{padding:14px 16px}.more{padding:0 16px 16px}
+  header{padding:18px 16px}h1{font-size:34px}#form,#out{padding:18px 16px}#list{margin:0 -16px}.chips{margin:0 -16px;padding-inline:16px}.card{padding:14px 16px}.more{padding:0 16px 16px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
